@@ -1,0 +1,2847 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>🖐️ Hand Instrument — เล่นดนตรีด้วยมือเปล่ากลางอากาศ</title>
+  
+  <!-- CDN Dependencies -->
+  <!-- p5.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <!-- ml5.js v1 (MediaPipe handPose) -->
+  <script src="https://unpkg.com/ml5@1/dist/ml5.min.js"></script>
+  <!-- Tone.js v14 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- Magenta.js (MusicRNN) -->
+  <script src="https://cdn.jsdelivr.net/npm/@magenta/music@1.23.1/es5/music_rnn.js" onerror="console.warn('Magenta.js failed to load from CDN - will use algorithmic smart arpeggiator fallback');"></script>
+
+  <style>
+    :root {
+      --bg: #07070C;
+      --panel-bg: #0F0F1A;
+      --panel-border: rgba(0, 255, 255, 0.2);
+      --cyan: #00FFFF;
+      --magenta: #FF00FF;
+      --green: #00FF66;
+      --orange: #FF6B00;
+      --pink: #FF1493;
+      --yellow: #FFD700;
+      --text: #F0F4F8;
+      --text-muted: #8A99AD;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    /* ================= START SCREEN ================= */
+    #start-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: radial-gradient(circle at 50% 40%, #151528 0%, #07070C 85%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+
+    .start-logo {
+      font-size: 4rem;
+      margin-bottom: 8px;
+      filter: drop-shadow(0 0 25px rgba(0, 255, 255, 0.6));
+      animation: floatLogo 3s ease-in-out infinite;
+    }
+
+    @keyframes floatLogo {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-8px); }
+    }
+
+    .start-title {
+      font-size: 2.5rem;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #fff;
+      text-shadow: 0 0 20px var(--cyan), 0 0 40px rgba(0, 255, 255, 0.4);
+      margin-bottom: 8px;
+    }
+
+    .start-subtitle {
+      font-size: 1.1rem;
+      color: var(--text-muted);
+      max-width: 540px;
+      line-height: 1.6;
+      margin-bottom: 28px;
+    }
+
+    .feature-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      max-width: 600px;
+      margin-bottom: 36px;
+    }
+
+    .pill {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(0, 255, 255, 0.25);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      color: #D2E4F0;
+      backdrop-filter: blur(5px);
+    }
+
+    #start-btn {
+      background: transparent;
+      color: var(--cyan);
+      border: 2px solid var(--cyan);
+      border-radius: 40px;
+      padding: 16px 42px;
+      font-size: 1.25rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 0 25px rgba(0, 255, 255, 0.4), inset 0 0 15px rgba(0, 255, 255, 0.2);
+      transition: all 0.25s ease;
+      letter-spacing: 1px;
+    }
+
+    #start-btn:hover {
+      background: var(--cyan);
+      color: #07070C;
+      box-shadow: 0 0 40px rgba(0, 255, 255, 0.8), inset 0 0 20px #fff;
+      transform: scale(1.04);
+    }
+
+    .start-notice {
+      margin-top: 24px;
+      font-size: 0.8rem;
+      color: #64748B;
+    }
+
+    /* ================= LOADING OVERLAY ================= */
+    #loading-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: rgba(7, 7, 12, 0.94);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 3px solid rgba(0, 255, 255, 0.15);
+      border-top-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      box-shadow: 0 0 20px rgba(0, 255, 255, 0.4);
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    #loading-text {
+      font-size: 1rem;
+      color: var(--cyan);
+      letter-spacing: 1px;
+    }
+
+    /* ================= MAIN INSTRUMENT LAYOUT ================= */
+    #app {
+      display: none;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Top Bar */
+    #top-bar {
+      flex: 0 0 auto;
+      background: var(--panel-bg);
+      border-bottom: 1px solid var(--panel-border);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 20;
+    }
+
+    .top-left-section {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    /* Chord Display Badge */
+    #chord-badge {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: 4px 14px;
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(0, 255, 255, 0.4);
+      border-radius: 8px;
+      box-shadow: 0 0 15px rgba(0, 255, 255, 0.2);
+      min-width: 140px;
+    }
+
+    .badge-sublabel {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    #chord-name {
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 1.8rem;
+      font-weight: 800;
+      color: var(--cyan);
+      text-shadow: 0 0 15px var(--cyan);
+      line-height: 1.1;
+    }
+
+    .controls-cluster {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .control-label {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+    }
+
+    select, button {
+      background: #17172A;
+      color: var(--text);
+      border: 1px solid rgba(0, 255, 255, 0.3);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      outline: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    select:hover, button:hover {
+      border-color: var(--cyan);
+      box-shadow: 0 0 10px rgba(0, 255, 255, 0.3);
+    }
+
+    optgroup {
+      background: #17172A;
+      color: var(--cyan);
+      font-weight: bold;
+    }
+
+    option {
+      background: #10101E;
+      color: #fff;
+    }
+
+    /* BPM Slider */
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 80px;
+      height: 4px;
+      background: #24243A;
+      border-radius: 2px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--cyan);
+      cursor: pointer;
+      box-shadow: 0 0 10px var(--cyan);
+    }
+
+    #bpm-val {
+      font-family: monospace;
+      font-size: 0.85rem;
+      color: var(--cyan);
+      min-width: 28px;
+    }
+
+    /* Arp Toggle Button */
+    #arp-btn {
+      font-weight: 700;
+    }
+
+    #arp-btn.active {
+      background: rgba(0, 255, 255, 0.2);
+      border-color: var(--cyan);
+      color: var(--cyan);
+      box-shadow: 0 0 15px rgba(0, 255, 255, 0.5);
+    }
+
+    /* Tutorial Button */
+    #tutorial-btn {
+      border-color: var(--magenta);
+      color: #FFA6FF;
+    }
+
+    #tutorial-btn:hover {
+      border-color: var(--magenta);
+      box-shadow: 0 0 15px rgba(255, 0, 255, 0.4);
+    }
+
+    /* AI Beat Engine & Swap Hands Buttons */
+    #beat-toggle-btn {
+      font-weight: 700;
+    }
+
+    #beat-toggle-btn.active {
+      background: rgba(0, 255, 102, 0.2);
+      border-color: var(--green);
+      color: var(--green);
+      box-shadow: 0 0 15px rgba(0, 255, 102, 0.5);
+    }
+
+    #beat-gen-btn {
+      background: rgba(255, 107, 0, 0.15);
+      border-color: var(--orange);
+      color: #FFB370;
+      font-weight: 600;
+    }
+
+    #beat-gen-btn:hover {
+      border-color: var(--orange);
+      box-shadow: 0 0 12px rgba(255, 107, 0, 0.5);
+    }
+
+    #swap-hands-btn {
+      border-color: #64748B;
+      color: #CBD5E1;
+      font-size: 0.8rem;
+    }
+
+    #swap-hands-btn.swapped {
+      border-color: var(--pink);
+      color: var(--pink);
+      background: rgba(255, 20, 147, 0.2);
+      box-shadow: 0 0 12px rgba(255, 20, 147, 0.4);
+    }
+
+    /* Center Video / Canvas Area */
+    #canvas-container {
+      flex: 1 1 auto;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #04040A;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #canvas-container canvas {
+      display: block;
+      box-shadow: 0 0 30px rgba(0, 255, 255, 0.15), 0 0 2px rgba(0, 255, 255, 0.4);
+      border-radius: 8px;
+    }
+
+    /* Floating Status Pill on Top Canvas (unobtrusive, purely informative) */
+    .canvas-hud {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      display: flex;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .hand-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(10, 10, 20, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      backdrop-filter: blur(4px);
+    }
+
+    .hand-indicator .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #475569;
+    }
+
+    .hand-indicator.active .dot {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    .hand-indicator.locked .dot {
+      background: var(--yellow);
+      box-shadow: 0 0 8px var(--yellow);
+    }
+
+    /* Bottom Bar */
+    #bottom-bar {
+      flex: 0 0 auto;
+      background: var(--panel-bg);
+      border-top: 1px solid var(--panel-border);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-around;
+      gap: 16px;
+      z-index: 20;
+    }
+
+    .fx-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 140px;
+      flex: 1 1 140px;
+      max-width: 240px;
+    }
+
+    .fx-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .fx-val {
+      font-family: monospace;
+      font-size: 0.8rem;
+      color: #fff;
+    }
+
+    .fx-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .fx-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 3px;
+      transition: width 0.08s ease-out;
+    }
+
+    .fill-cyan { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+    .fill-magenta { background: var(--magenta); box-shadow: 0 0 8px var(--magenta); }
+    .fill-green { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .fill-orange { background: var(--orange); box-shadow: 0 0 8px var(--orange); }
+
+    /* ================= TUTORIAL OVERLAY UI ================= */
+    #tutorial-modal {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 15, 26, 0.88);
+      border: 1px solid var(--magenta);
+      box-shadow: 0 0 30px rgba(255, 0, 255, 0.35);
+      border-radius: 12px;
+      padding: 14px 22px;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      max-width: 90%;
+      width: 520px;
+      backdrop-filter: blur(8px);
+      z-index: 50;
+      animation: slideUp 0.3s ease;
+    }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translate(-50%, 15px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+
+    .tut-step-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+    }
+
+    .tut-step-badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--magenta);
+      background: rgba(255, 0, 255, 0.15);
+      padding: 2px 8px;
+      border-radius: 10px;
+    }
+
+    .tut-msg-th {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #fff;
+      text-align: center;
+    }
+
+    .tut-msg-en {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    .tut-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 6px;
+    }
+
+    .tut-btn-skip {
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: var(--text-muted);
+      padding: 4px 12px;
+      font-size: 0.75rem;
+    }
+
+    .tut-btn-next {
+      background: var(--magenta);
+      border: 1px solid var(--magenta);
+      color: #fff;
+      padding: 4px 14px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. START SCREEN -->
+  <div id="start-screen">
+    <div class="start-logo">🖐️✨</div>
+    <h1 class="start-title">HAND INSTRUMENT</h1>
+    <p class="start-subtitle">
+      เครื่องมือเล่นคอร์ดและปรับแต่งเสียงซินธ์หลากมิติด้วยพิกัดมือกลางอากาศ<br>
+      บรรเลงคอร์ดตามทฤษฎีดนตรีได้ทันที ไม่ต้องมีเปียโน ไม่ต้องสัมผัสคีย์บอร์ด
+    </p>
+
+    <div class="feature-pills">
+      <div class="pill">🖐️ มือขวา: Root Note & คอร์ดหลากมิติ (กำมือ = ✕ Mute)</div>
+      <div class="pill">✋ มือซ้าย: Air FX Filter & Vibrato (กำมือ = 🔒 Lock ค่า)</div>
+      <div class="pill">↔️ สองมือ: Stereo & Lush Reverb</div>
+      <div class="pill">🎹 Arpeggiator & AI Beat (4/4, 3/4, 6/8)</div>
+      <div class="pill">🔒 ประมวลผลในเครื่อง ปลอดภัย 100%</div>
+    </div>
+
+    <button id="start-btn" onclick="startApp()">▶ เริ่มเล่น (Start Instrument)</button>
+    <p class="start-notice">ใช้งานได้ดีที่สุดบน Google Chrome / คอมพิวเตอร์หรือไอแพดที่มีกล้องเว็บแคม</p>
+  </div>
+
+  <!-- 2. LOADING OVERLAY -->
+  <div id="loading-overlay">
+    <div class="spinner"></div>
+    <div id="loading-text">กำลังเชื่อมต่อกล้องเว็บแคมและโหลดโมเดล AI...</div>
+  </div>
+
+  <!-- 3. MAIN INSTRUMENT INTERFACE -->
+  <div id="app">
+    <!-- Top Bar -->
+    <header id="top-bar">
+      <div class="top-left-section">
+        <div id="chord-badge">
+          <span class="badge-sublabel">CHORD</span>
+          <span id="chord-name">—</span>
+        </div>
+      </div>
+
+      <div class="controls-cluster">
+        <!-- Key -->
+        <div class="control-group">
+          <span class="control-label">Key</span>
+          <select id="key-select"></select>
+        </div>
+
+        <!-- Scale -->
+        <div class="control-group">
+          <span class="control-label">Scale</span>
+          <select id="scale-select"></select>
+        </div>
+
+        <!-- Synth Sound -->
+        <div class="control-group">
+          <span class="control-label">Sound</span>
+          <select id="synth-select">
+            <option value="pad" selected>Pad (นุ่มลึก)</option>
+            <option value="lead">Lead (แหลมคม)</option>
+            <option value="organ">Organ (อบอุ่น)</option>
+            <option value="bass">Bass (หนักแน่น)</option>
+          </select>
+        </div>
+
+        <!-- BPM Slider & Time Signature -->
+        <div class="control-group slider-wrap">
+          <span class="control-label">BPM</span>
+          <input type="range" id="bpm-slider" min="60" max="200" value="120">
+          <span id="bpm-val">120</span>
+        </div>
+
+        <div class="control-group">
+          <span class="control-label">Time</span>
+          <select id="time-sig-select" title="Time Signature สำหรับทั้ง Arpeggiator และ Beat">
+            <option value="4/4" selected>4/4</option>
+            <option value="3/4">3/4 (Waltz)</option>
+            <option value="6/8">6/8 (Compound)</option>
+            <option value="5/4">5/4 (Odd)</option>
+            <option value="7/8">7/8 (Prog)</option>
+          </select>
+        </div>
+
+        <!-- Arpeggiator -->
+        <div class="control-group">
+          <button id="arp-btn">Arp OFF</button>
+          <select id="arp-mode-select" disabled>
+            <option value="up">Up (ขึ้น)</option>
+            <option value="down">Down (ลง)</option>
+            <option value="updown">Up-Down (ขึ้น-ลง)</option>
+            <option value="pingpong">Ping Pong</option>
+            <option value="smart">Smart AI (Magenta)</option>
+          </select>
+        </div>
+
+        <!-- AI Beat Engine -->
+        <div class="control-group">
+          <button id="beat-toggle-btn">🥁 Beat OFF</button>
+          <button id="beat-gen-btn" title="ให้ AI คิดจังหวะกลองชุดใหม่ตาม Tempo และ Time Signature">🎲 AI Beat</button>
+          <select id="beat-style-select">
+            <option value="auto">AI: Auto ตาม Tempo</option>
+            <option value="chillhop">AI: Lo-Fi Chillhop</option>
+            <option value="synthwave">AI: Synthwave / 80s</option>
+            <option value="funk">AI: Funk & Groove</option>
+            <option value="trap">AI: Modern Trap</option>
+            <option value="edm">AI: House / 4-on-Floor</option>
+          </select>
+        </div>
+
+        <!-- Swap Hands Button -->
+        <button id="swap-hands-btn" title="สลับมือซ้าย-ขวาสำหรับคนถนัดซ้าย หรือเมื่อต้องการสลับหน้าที่มือ">🔄 สลับมือ</button>
+
+        <!-- Tutorial Button -->
+        <button id="tutorial-btn">📖 Tutorial</button>
+      </div>
+    </header>
+
+    <!-- Canvas Container (Webcam + Particles + Visualizer) -->
+    <main id="canvas-container">
+      <div class="canvas-hud">
+        <div class="hand-indicator" id="hud-right">
+          <div class="dot"></div>
+          <span>🖐️ มือขวา (คอร์ด)</span>
+        </div>
+        <div class="hand-indicator" id="hud-left">
+          <div class="dot"></div>
+          <span>✋ มือซ้าย (FX)</span>
+        </div>
+      </div>
+
+      <!-- Tutorial Floating Card -->
+      <div id="tutorial-modal">
+        <div class="tut-step-header">
+          <span class="tut-step-badge" id="tut-step-badge">STEP 1/4</span>
+          <span style="font-size: 0.75rem; color: #aaa;">Interactive Guide</span>
+        </div>
+        <div class="tut-msg-th" id="tut-msg-th">ขยับมือขวาไปซ้าย ↔ ขวา เพื่อเปลี่ยนโน้ตหลัก (Root Note)</div>
+        <div class="tut-msg-en" id="tut-msg-en">Move your RIGHT hand LEFT ↔ RIGHT to change Root Note</div>
+        <div class="tut-actions">
+          <button class="tut-btn-skip" onclick="closeTutorial()">ปิด Tutorial</button>
+          <button class="tut-btn-next" onclick="nextTutorialStep()">ต่อไป &rarr;</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Bar (Audio FX Indicators) -->
+    <footer id="bottom-bar">
+      <!-- Filter Cutoff -->
+      <div class="fx-item">
+        <div class="fx-header">
+          <span>Filter (Cutoff) <span class="fx-lock-badge"></span></span>
+          <span class="fx-val" id="val-filter">50%</span>
+        </div>
+        <div class="fx-track">
+          <div class="fx-fill fill-cyan" id="bar-filter" style="width: 50%;"></div>
+        </div>
+      </div>
+
+      <!-- Vibrato -->
+      <div class="fx-item">
+        <div class="fx-header">
+          <span>Vibrato / Mod <span class="fx-lock-badge"></span></span>
+          <span class="fx-val" id="val-vibrato">0%</span>
+        </div>
+        <div class="fx-track">
+          <div class="fx-fill fill-magenta" id="bar-vibrato" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- Stereo Width -->
+      <div class="fx-item">
+        <div class="fx-header">
+          <span>Stereo Width <span class="fx-lock-badge"></span></span>
+          <span class="fx-val" id="val-stereo">0%</span>
+        </div>
+        <div class="fx-track">
+          <div class="fx-fill fill-green" id="bar-stereo" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- Reverb Wet -->
+      <div class="fx-item">
+        <div class="fx-header">
+          <span>Reverb Wet <span class="fx-lock-badge"></span></span>
+          <span class="fx-val" id="val-reverb">0%</span>
+        </div>
+        <div class="fx-track">
+          <div class="fx-fill fill-orange" id="bar-reverb" style="width: 0%;"></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ================= JAVASCRIPT LOGIC ================= -->
+  <script>
+    /* =========================================================================
+       MODULE 1: MUSIC THEORY ENGINE & TIME SIGNATURE CONFIG
+       ========================================================================= */
+    const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+    // Time Signature definitions: shared by Arpeggiator & AI Beat Engine
+    const TIME_SIGNATURES = {
+      '4/4': { numerator: 4, denominator: 4, stepsPerBar: 16, subdivision: '16n' },
+      '3/4': { numerator: 3, denominator: 4, stepsPerBar: 12, subdivision: '16n' },
+      '6/8': { numerator: 6, denominator: 8, stepsPerBar: 12, subdivision: '16n' },
+      '5/4': { numerator: 5, denominator: 4, stepsPerBar: 20, subdivision: '16n' },
+      '7/8': { numerator: 7, denominator: 8, stepsPerBar: 14, subdivision: '16n' }
+    };
+
+    const SCALES = {
+      // Basic
+      'Major': [0, 2, 4, 5, 7, 9, 11],
+      'Natural Minor': [0, 2, 3, 5, 7, 8, 10],
+      'Harmonic Minor': [0, 2, 3, 5, 7, 8, 11],
+      'Melodic Minor': [0, 2, 3, 5, 7, 9, 11],
+      // Modes
+      'Dorian': [0, 2, 3, 5, 7, 9, 10],
+      'Phrygian': [0, 1, 3, 5, 7, 8, 10],
+      'Lydian': [0, 2, 4, 6, 7, 9, 11],
+      'Mixolydian': [0, 2, 4, 5, 7, 9, 10],
+      'Aeolian': [0, 2, 3, 5, 7, 8, 10],
+      'Locrian': [0, 1, 3, 5, 6, 8, 10],
+      // Special
+      'Pentatonic Major': [0, 2, 4, 7, 9],
+      'Pentatonic Minor': [0, 3, 5, 7, 10],
+      'Blues': [0, 3, 5, 6, 7, 10],
+      'Whole Tone': [0, 2, 4, 6, 8, 10],
+      'Diminished': [0, 2, 3, 5, 6, 8, 9, 11]
+    };
+
+    const SCALE_CATEGORIES = {
+      'Basic Scales': ['Major', 'Natural Minor', 'Harmonic Minor', 'Melodic Minor'],
+      'Musical Modes': ['Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian', 'Locrian'],
+      'Special Scales': ['Pentatonic Major', 'Pentatonic Minor', 'Blues', 'Whole Tone', 'Diminished']
+    };
+
+    const CHORD_TYPE_COLORS = {
+      'major': [0, 240, 255],       // Neon Cyan
+      'minor': [180, 50, 255],      // Neon Purple
+      'seventh': [255, 140, 0],     // Neon Orange
+      'extended': [255, 20, 150],   // Neon Pink
+      'diminished': [255, 45, 45],  // Red
+      'augmented': [0, 255, 100]    // Electric Green
+    };
+
+    const ROOT_GLOW_COLORS = {
+      'C': [0, 240, 255],   'C#': [0, 160, 255],  'D': [50, 100, 255],
+      'D#': [140, 50, 255], 'E': [200, 30, 255],  'F': [255, 20, 160],
+      'F#': [255, 40, 60],  'G': [255, 120, 0],   'G#': [255, 190, 0],
+      'A': [210, 255, 0],   'A#': [60, 255, 80],  'B': [0, 255, 180]
+    };
+
+    function midiToNoteName(midi) {
+      const note = NOTE_NAMES[midi % 12];
+      const octave = Math.floor(midi / 12) - 1;
+      return `${note}${octave}`;
+    }
+
+    function noteNameToMidi(name) {
+      const match = name.match(/^([A-G]#?)(-?\d+)$/);
+      if (!match) return 60;
+      const noteIdx = NOTE_NAMES.indexOf(match[1]);
+      const octave = parseInt(match[2], 10);
+      return (octave + 1) * 12 + noteIdx;
+    }
+
+    /**
+     * Builds diatonic chord by stacking 3rds on the chosen scale degree
+     */
+    function buildChord(keyRootMidi, scaleIntervals, degree, tensionLevel) {
+      const scaleLen = scaleIntervals.length;
+      let noteCount = 3; // Triad
+      if (tensionLevel === 1) noteCount = 4; // 7th
+      else if (tensionLevel === 2) noteCount = 5; // 9th
+      else if (tensionLevel >= 3) noteCount = 6; // 11th / 13th
+
+      const chord = [];
+      for (let i = 0; i < noteCount; i++) {
+        const stepIdx = degree + (i * 2);
+        const octOffset = Math.floor(stepIdx / scaleLen);
+        const intervalInOct = scaleIntervals[stepIdx % scaleLen];
+        const midi = keyRootMidi + intervalInOct + (octOffset * 12);
+        chord.push(midi);
+      }
+
+      // Add a sub-bass note (root note 1 octave down) for rich acoustic weight
+      const rootMidi = chord[0];
+      chord.unshift(rootMidi - 12);
+
+      return chord;
+    }
+
+    /**
+     * Identifies the chord quality and returns a formatted chord symbol
+     */
+    function getChordName(rootMidi, chordMidiNotes) {
+      if (!chordMidiNotes || chordMidiNotes.length < 2) return "—";
+      
+      // Filter out sub-bass for analysis
+      const notes = chordMidiNotes.filter(n => n >= rootMidi);
+      if (notes.length === 0) return "—";
+
+      const rootName = NOTE_NAMES[rootMidi % 12];
+      const intervals = notes.map(n => (n - rootMidi) % 12);
+
+      const has3 = intervals.includes(4);
+      const hasb3 = intervals.includes(3);
+      const has5 = intervals.includes(7);
+      const hasb5 = intervals.includes(6);
+      const hasSharp5 = intervals.includes(8);
+      const has7 = intervals.includes(11);
+      const hasb7 = intervals.includes(10);
+      const hasbb7 = intervals.includes(9);
+      const has9 = intervals.includes(2) || notes.some(n => n - rootMidi === 14);
+
+      let quality = "";
+
+      if (has3 && has5) {
+        if (has7) quality = has9 ? "maj9" : "maj7";
+        else if (hasb7) quality = has9 ? "9" : "7";
+        else quality = has9 ? "add9" : "";
+      } else if (hasb3 && has5) {
+        if (has7) quality = "m(maj7)";
+        else if (hasb7) quality = has9 ? "m9" : "m7";
+        else quality = has9 ? "m(add9)" : "m";
+      } else if (hasb3 && hasb5) {
+        if (hasb7) quality = "ø7"; // half-diminished
+        else if (hasbb7) quality = "dim7";
+        else quality = "dim";
+      } else if (has3 && hasSharp5) {
+        quality = hasb7 ? "aug7" : "aug";
+      } else if (intervals.includes(2) && has5) {
+        quality = "sus2";
+      } else if (intervals.includes(5) && has5) {
+        quality = "sus4";
+      } else {
+        quality = hasb3 ? "m" : "";
+      }
+
+      return `${rootName}${quality}`;
+    }
+
+    function getChordColorType(chordLabel) {
+      if (chordLabel.includes("maj9") || chordLabel.includes("11") || chordLabel.includes("13") || chordLabel.includes("add")) {
+        return "extended";
+      }
+      if (chordLabel.includes("maj7") || chordLabel.includes("7") || chordLabel.includes("9")) {
+        return "seventh";
+      }
+      if (chordLabel.includes("dim") || chordLabel.includes("ø")) {
+        return "diminished";
+      }
+      if (chordLabel.includes("aug")) {
+        return "augmented";
+      }
+      if (chordLabel.includes("m") && !chordLabel.includes("maj")) {
+        return "minor";
+      }
+      return "major";
+    }
+
+    /**
+     * Voicing spreading: converts closed voicing to drop-2 or drop-2&4
+     */
+    function applyVoicingSpread(midiNotes, spread) {
+      if (!midiNotes || midiNotes.length <= 3 || spread < 0.25) return [...midiNotes];
+      
+      const res = [...midiNotes];
+      if (spread >= 0.25 && res.length >= 4) {
+        const secondFromTopIdx = res.length - 2;
+        res[secondFromTopIdx] -= 12;
+      }
+      if (spread >= 0.65 && res.length >= 5) {
+        const fourthFromTopIdx = res.length - 4;
+        if (fourthFromTopIdx > 0) res[fourthFromTopIdx] -= 12;
+      }
+
+      const bass = res[0];
+      const uppers = res.slice(1).sort((a, b) => a - b);
+      return [bass, ...uppers];
+    }
+
+
+    /* =========================================================================
+       MODULE 2: TONE.JS AUDIO ENGINE
+       ========================================================================= */
+    const SYNTH_CONFIGS = {
+      'pad': {
+        oscillator: { type: 'fatsawtooth', count: 3, spread: 22 },
+        envelope: { attack: 0.25, decay: 0.4, sustain: 0.92, release: 1.5 },
+        portamento: 0.28
+      },
+      'lead': {
+        oscillator: { type: 'pulse', width: 0.35 },
+        envelope: { attack: 0.03, decay: 0.25, sustain: 0.88, release: 0.6 },
+        portamento: 0.22
+      },
+      'organ': {
+        oscillator: { type: 'fatsine', count: 4, spread: 12 },
+        envelope: { attack: 0.02, decay: 0.05, sustain: 1.0, release: 0.3 },
+        portamento: 0.18
+      },
+      'bass': {
+        oscillator: { type: 'sawtooth' },
+        envelope: { attack: 0.02, decay: 0.35, sustain: 0.88, release: 0.6 },
+        portamento: 0.24
+      }
+    };
+
+    const NUM_VOICES = 7;
+    let voices = [];
+    let arpSynth = null;
+    let chordGainNode = null;
+    let filterNode = null;
+    let vibratoNode = null;
+    let stereoWidenerNode = null;
+    let reverbNode = null;
+    let masterLimiter = null;
+    let masterGain = null;
+
+    let arpSequence = null;
+    let currentArpNotes = [];
+    let magentaMusicRnn = null;
+    let isMagentaReady = false;
+
+    function initAudioEngine(synthType = 'pad') {
+      chordGainNode = new Tone.Gain(0.0);
+
+      filterNode = new Tone.Filter({
+        frequency: 4500,
+        type: "lowpass",
+        rolloff: -24
+      });
+
+      vibratoNode = new Tone.Vibrato({
+        frequency: 5.5,
+        depth: 0,
+        wet: 1
+      });
+
+      stereoWidenerNode = new Tone.StereoWidener(0);
+
+      reverbNode = new Tone.Freeverb({
+        roomSize: 0.78,
+        dampening: 3000,
+        wet: 0
+      });
+
+      masterLimiter = new Tone.Limiter(-1);
+      masterGain = new Tone.Gain(0.72);
+
+      chordGainNode.connect(filterNode);
+      filterNode.connect(vibratoNode);
+      vibratoNode.connect(stereoWidenerNode);
+      stereoWidenerNode.connect(reverbNode);
+      reverbNode.connect(masterLimiter);
+      masterLimiter.connect(masterGain);
+      masterGain.toDestination();
+
+      buildVoicePool(synthType);
+
+      arpSynth = new Tone.Synth({
+        oscillator: { type: 'triangle' },
+        envelope: { attack: 0.01, decay: 0.12, sustain: 0.25, release: 0.18 },
+        portamento: 0.05
+      }).connect(chordGainNode);
+
+      initMagentaMusicRNN();
+      initDrumSynths();
+    }
+
+    function buildVoicePool(synthType) {
+      voices.forEach(v => {
+        try { v.synth.dispose(); } catch (e) {}
+      });
+      voices = [];
+
+      const cfg = SYNTH_CONFIGS[synthType] || SYNTH_CONFIGS.pad;
+
+      for (let i = 0; i < NUM_VOICES; i++) {
+        const synth = new Tone.Synth({
+          oscillator: cfg.oscillator,
+          envelope: cfg.envelope,
+          portamento: cfg.portamento || 0.26
+        }).connect(chordGainNode);
+
+        voices.push({
+          synth: synth,
+          active: false,
+          currentNote: null
+        });
+      }
+    }
+
+    function changeSynthType(newType) {
+      buildVoicePool(newType);
+      if (arpSynth) {
+        try { arpSynth.dispose(); } catch (e) {}
+        arpSynth = new Tone.Synth({
+          oscillator: SYNTH_CONFIGS[newType].oscillator,
+          envelope: { attack: 0.01, decay: 0.12, sustain: 0.25, release: 0.18 },
+          portamento: 0.05
+        }).connect(chordGainNode);
+      }
+    }
+
+    function updateChordVoices(noteNames, retriggerAll = false) {
+      if (!voices || voices.length === 0) return;
+
+      const targetNotes = noteNames.slice(0, NUM_VOICES);
+
+      for (let i = 0; i < NUM_VOICES; i++) {
+        const voice = voices[i];
+        if (i < targetNotes.length) {
+          const note = targetNotes[i];
+          if (!voice.active || retriggerAll) {
+            voice.synth.triggerAttack(note);
+            voice.active = true;
+            voice.currentNote = note;
+          } else if (voice.currentNote !== note) {
+            voice.synth.setNote(note);
+            voice.currentNote = note;
+          }
+        } else {
+          if (voice.active) {
+            voice.synth.triggerRelease();
+            voice.active = false;
+            voice.currentNote = null;
+          }
+        }
+      }
+    }
+
+    function fadeChordVolume(targetVal, rampSeconds = 0.25) {
+      if (!chordGainNode) return;
+      chordGainNode.gain.rampTo(targetVal, rampSeconds);
+    }
+
+    function releaseAllVoices() {
+      voices.forEach(v => {
+        if (v.active) {
+          try { v.synth.triggerRelease(); } catch(e) {}
+          v.active = false;
+          v.currentNote = null;
+        }
+      });
+    }
+
+    function setFilterCutoff(hz) {
+      if (!filterNode) return;
+      const clamped = Math.max(120, Math.min(8500, hz));
+      filterNode.frequency.rampTo(clamped, 0.05);
+    }
+
+    function setVibratoDepth(depth) {
+      if (!vibratoNode) return;
+      vibratoNode.depth.value = Math.max(0, Math.min(0.85, depth));
+    }
+
+    function setStereoWidth(width) {
+      if (!stereoWidenerNode) return;
+      stereoWidenerNode.width.rampTo(Math.max(0, Math.min(1, width)), 0.05);
+    }
+
+    function setReverbWet(wet) {
+      if (!reverbNode) return;
+      reverbNode.wet.rampTo(Math.max(0, Math.min(0.88, wet)), 0.05);
+    }
+
+    // ===== ARPEGGIATOR ENGINE (TIME SIGNATURE AWARE) =====
+    function fitPatternToTimeSignature(basePattern, timeSigKey) {
+      if (!basePattern || basePattern.length === 0) return [];
+      const tsConfig = TIME_SIGNATURES[timeSigKey] || TIME_SIGNATURES['4/4'];
+      const steps = tsConfig.stepsPerBar;
+      const result = [];
+      for (let i = 0; i < steps; i++) {
+        result.push(basePattern[i % basePattern.length]);
+      }
+      return result;
+    }
+
+    function generateArpPattern(noteNames, mode, timeSigKey = currentTimeSignature) {
+      if (!noteNames || noteNames.length === 0) return [];
+      
+      const sorted = [...noteNames].sort((a, b) => noteNameToMidi(a) - noteNameToMidi(b));
+      let rawSeq = [];
+      
+      switch (mode) {
+        case 'up':
+          rawSeq = sorted;
+          break;
+        case 'down':
+          rawSeq = [...sorted].reverse();
+          break;
+        case 'updown':
+          rawSeq = sorted.length <= 2 ? sorted : [...sorted, ...sorted.slice(1, -1).reverse()];
+          break;
+        case 'pingpong':
+          rawSeq = sorted.length <= 1 ? sorted : [...sorted, ...[...sorted].reverse()];
+          break;
+        case 'smart':
+          return generateAlgorithmicSmartPattern(sorted, timeSigKey);
+        default:
+          rawSeq = sorted;
+      }
+
+      // Align sequence length directly to the shared Time Signature measure steps
+      return fitPatternToTimeSignature(rawSeq, timeSigKey);
+    }
+
+    function generateAlgorithmicSmartPattern(notes, timeSigKey = currentTimeSignature) {
+      const n = notes.length;
+      if (n <= 1) return fitPatternToTimeSignature(notes, timeSigKey);
+      const tsConfig = TIME_SIGNATURES[timeSigKey] || TIME_SIGNATURES['4/4'];
+      const steps = tsConfig.stepsPerBar;
+      const pattern = [];
+      for (let i = 0; i < steps; i++) {
+        const idx = (i * 3 + Math.floor(i / 4)) % n;
+        pattern.push(notes[idx]);
+      }
+      return pattern;
+    }
+
+    async function initMagentaMusicRNN() {
+      try {
+        if (typeof mm !== 'undefined' && mm.MusicRNN) {
+          magentaMusicRnn = new mm.MusicRNN('https://storage.googleapis.com/magentadata/js/checkpoints/music_rnn/basic_rnn');
+          await magentaMusicRnn.initialize();
+          isMagentaReady = true;
+        }
+      } catch (err) {
+        isMagentaReady = false;
+      }
+    }
+
+    async function generateMagentaSmartPattern(notes, timeSigKey = currentTimeSignature) {
+      const tsConfig = TIME_SIGNATURES[timeSigKey] || TIME_SIGNATURES['4/4'];
+      const steps = tsConfig.stepsPerBar;
+
+      if (!isMagentaReady || !magentaMusicRnn || notes.length < 2) {
+        return generateAlgorithmicSmartPattern(notes, timeSigKey);
+      }
+
+      try {
+        const seedNotes = notes.map((name, i) => ({
+          pitch: noteNameToMidi(name),
+          quantizedStartStep: i * 2,
+          quantizedEndStep: (i + 1) * 2
+        }));
+
+        const seedSeq = {
+          notes: seedNotes,
+          quantizationInfo: { stepsPerQuarter: 4 },
+          totalQuantizedSteps: seedNotes.length * 2
+        };
+
+        const result = await magentaMusicRnn.continueSequence(seedSeq, steps, 1.15);
+        if (result && result.notes && result.notes.length > 0) {
+          const chordMidis = notes.map(noteNameToMidi);
+          const mapped = result.notes.map(n => {
+            let closest = chordMidis[0];
+            let minDist = Math.abs(n.pitch - closest);
+            for (const cm of chordMidis) {
+              const d = Math.abs(n.pitch - cm);
+              if (d < minDist) { minDist = d; closest = cm; }
+            }
+            return midiToNoteName(closest);
+          });
+          return fitPatternToTimeSignature(mapped, timeSigKey);
+        }
+      } catch (e) {}
+
+      return generateAlgorithmicSmartPattern(notes, timeSigKey);
+    }
+
+    function syncTransportTimeSignature() {
+      if (typeof Tone === 'undefined' || !Tone.Transport) return;
+      const tsConfig = TIME_SIGNATURES[currentTimeSignature] || TIME_SIGNATURES['4/4'];
+      Tone.Transport.timeSignature = [tsConfig.numerator, tsConfig.denominator];
+      Tone.Transport.bpm.value = currentBpm;
+    }
+
+    function startArpeggiator(noteNames, mode, bpm) {
+      releaseAllVoices();
+      stopArpeggiator();
+
+      currentArpNotes = generateArpPattern(noteNames, mode, currentTimeSignature);
+      if (currentArpNotes.length === 0) return;
+
+      syncTransportTimeSignature();
+
+      arpSequence = new Tone.Sequence((time, note) => {
+        if (arpSynth && note) {
+          arpSynth.triggerAttackRelease(note, '16n', time);
+        }
+      }, currentArpNotes, '16n');
+
+      arpSequence.start(0);
+      if (Tone.Transport.state !== 'started') {
+        Tone.Transport.start();
+      }
+    }
+
+    function updateArpeggiatorNotes(noteNames, mode) {
+      if (!arpSequence) return;
+      currentArpNotes = generateArpPattern(noteNames, mode, currentTimeSignature);
+      arpSequence.events = currentArpNotes;
+    }
+
+    function stopArpeggiator() {
+      if (arpSequence) {
+        try {
+          arpSequence.stop();
+          arpSequence.dispose();
+        } catch (e) {}
+        arpSequence = null;
+      }
+      if (!isBeatActive) {
+        Tone.Transport.stop();
+      }
+    }
+
+    // ===== AI DRUM MACHINE & BEAT ENGINE (TIME SIGNATURE AWARE) =====
+    let drumsGainNode = null;
+    let kickSynth = null;
+    let snareNoise = null;
+    let snareTone = null;
+    let hihatClosed = null;
+    let hihatOpen = null;
+    let clapSynth = null;
+
+    let beatSequence = null;
+    let isBeatActive = false;
+    let currentBeatPattern = null;
+    let currentBeatStyle = 'auto';
+    let beatFlashIntensity = 0;
+
+    function initDrumSynths() {
+      if (drumsGainNode) return;
+      drumsGainNode = new Tone.Gain(0.88).connect(masterLimiter);
+
+      kickSynth = new Tone.MembraneSynth({
+        pitchDecay: 0.05,
+        octaves: 6.5,
+        oscillator: { type: 'sine' },
+        envelope: { attack: 0.001, decay: 0.36, sustain: 0.01, release: 0.35 }
+      }).connect(drumsGainNode);
+
+      snareNoise = new Tone.NoiseSynth({
+        noise: { type: 'pink' },
+        envelope: { attack: 0.001, decay: 0.16, sustain: 0 }
+      });
+      const snareFilter = new Tone.Filter(1600, 'highpass');
+      snareNoise.connect(snareFilter);
+      snareFilter.connect(drumsGainNode);
+
+      snareTone = new Tone.MembraneSynth({
+        pitchDecay: 0.025,
+        octaves: 3,
+        envelope: { attack: 0.001, decay: 0.13, sustain: 0 }
+      }).connect(drumsGainNode);
+
+      hihatClosed = new Tone.MetalSynth({
+        frequency: 250,
+        envelope: { attack: 0.001, decay: 0.045, release: 0.04 },
+        harmonicity: 5.1,
+        modulationIndex: 32,
+        resonance: 4800,
+        octaves: 1.5
+      }).connect(drumsGainNode);
+      hihatClosed.volume.value = -9;
+
+      hihatOpen = new Tone.MetalSynth({
+        frequency: 220,
+        envelope: { attack: 0.001, decay: 0.22, release: 0.18 },
+        harmonicity: 5.1,
+        modulationIndex: 32,
+        resonance: 4800,
+        octaves: 1.5
+      }).connect(drumsGainNode);
+      hihatOpen.volume.value = -10;
+
+      clapSynth = new Tone.NoiseSynth({
+        noise: { type: 'white' },
+        envelope: { attack: 0.008, decay: 0.15, sustain: 0 }
+      }).connect(drumsGainNode);
+      clapSynth.volume.value = -7;
+    }
+
+    function playKick(time, vel = 1.0) {
+      if (!kickSynth) return;
+      kickSynth.triggerAttackRelease('C1', '8n', time, vel);
+      beatFlashIntensity = Math.max(beatFlashIntensity, 0.45);
+    }
+
+    function playSnare(time, vel = 1.0) {
+      if (!snareNoise || !snareTone) return;
+      snareNoise.triggerAttackRelease('16n', time, vel * 0.85);
+      snareTone.triggerAttackRelease('G2', '16n', time, vel);
+      beatFlashIntensity = Math.max(beatFlashIntensity, 0.38);
+    }
+
+    function playClosedHat(time, vel = 0.7) {
+      if (!hihatClosed) return;
+      hihatClosed.triggerAttackRelease('32n', time, vel);
+    }
+
+    function playOpenHat(time, vel = 0.8) {
+      if (!hihatOpen) return;
+      hihatOpen.triggerAttackRelease('8n', time, vel);
+    }
+
+    function playClap(time, vel = 0.8) {
+      if (!clapSynth) return;
+      clapSynth.triggerAttackRelease('16n', time, vel);
+      beatFlashIntensity = Math.max(beatFlashIntensity, 0.3);
+    }
+
+    /**
+     * Generates a musical drum beat pattern matching BOTH BPM/Genre and the selected Time Signature
+     */
+    function generateAIBeat(bpm, chosenStyle = 'auto', timeSigKey = currentTimeSignature) {
+      let style = chosenStyle;
+      if (style === 'auto') {
+        if (bpm < 88) style = 'chillhop';
+        else if (bpm <= 112) style = 'funk';
+        else if (bpm <= 130) style = 'synthwave';
+        else style = 'trap';
+      }
+
+      const tsConfig = TIME_SIGNATURES[timeSigKey] || TIME_SIGNATURES['4/4'];
+      const steps = tsConfig.stepsPerBar;
+
+      const kick = new Array(steps).fill(0);
+      const snare = new Array(steps).fill(0);
+      const hatClosed = new Array(steps).fill(0);
+      const hatOpen = new Array(steps).fill(0);
+      const clap = new Array(steps).fill(0);
+
+      if (timeSigKey === '3/4') {
+        // 3/4 Waltz / Triple meter (12 sixteenth steps: beats at 0, 4, 8)
+        kick[0] = 1.0;
+        if (style === 'edm' || style === 'synthwave') {
+          kick[4] = 0.75;
+          kick[8] = 0.75;
+        } else if (Math.random() > 0.4) {
+          kick[6] = 0.8;
+        }
+        snare[4] = 0.9;
+        snare[8] = 0.95;
+        if (style === 'trap' || style === 'edm') clap[8] = 0.85;
+
+        for (let i = 0; i < steps; i += 2) {
+          hatClosed[i] = (i % 4 === 0) ? 0.85 : 0.55;
+        }
+        hatOpen[10] = 0.75;
+
+      } else if (timeSigKey === '6/8') {
+        // 6/8 Compound Duple meter (12 sixteenth steps: strong pulses at 0 and 6)
+        kick[0] = 1.0;
+        if (Math.random() > 0.35) kick[4] = 0.75;
+        if (style === 'edm' || style === 'synthwave') kick[6] = 0.85;
+        if (Math.random() > 0.5) kick[10] = 0.8;
+
+        snare[6] = 1.0;
+        if (style === 'trap' || style === 'edm') clap[6] = 0.9;
+
+        for (let i = 0; i < steps; i += 2) {
+          hatClosed[i] = (i === 0 || i === 6) ? 0.9 : 0.6;
+        }
+        hatOpen[4] = 0.65;
+        hatOpen[10] = 0.75;
+
+      } else if (timeSigKey === '5/4') {
+        // 5/4 Odd meter (20 sixteenth steps: 3 + 2 grouping -> pulses at 0, 12)
+        kick[0] = 1.0;
+        kick[6] = 0.8;
+        kick[12] = 0.95;
+        if (Math.random() > 0.4) kick[16] = 0.75;
+
+        snare[4] = 0.9;
+        snare[8] = 0.85;
+        snare[16] = 1.0;
+        clap[16] = 0.8;
+
+        for (let i = 0; i < steps; i += 2) {
+          hatClosed[i] = (i % 4 === 0) ? 0.8 : 0.55;
+        }
+        hatOpen[10] = 0.7;
+        hatOpen[18] = 0.8;
+
+      } else if (timeSigKey === '7/8') {
+        // 7/8 Odd meter (14 sixteenth steps: 2+2+3 grouping -> pulses at 0, 4, 8)
+        kick[0] = 1.0;
+        kick[4] = 0.85;
+        kick[8] = 0.95;
+        if (Math.random() > 0.4) kick[12] = 0.75;
+
+        snare[4] = 0.8;
+        snare[10] = 1.0;
+        clap[10] = 0.85;
+
+        for (let i = 0; i < steps; i += 2) {
+          hatClosed[i] = (i === 0 || i === 4 || i === 8) ? 0.85 : 0.55;
+        }
+        hatOpen[12] = 0.8;
+
+      } else {
+        // Standard 4/4 (16 sixteenth steps)
+        if (style === 'chillhop') {
+          kick[0] = 1.0;
+          kick[Math.random() > 0.4 ? 6 : 7] = 0.85;
+          kick[10] = 0.9;
+          if (Math.random() > 0.5) kick[13] = 0.75;
+          snare[4] = 0.95;
+          snare[12] = 1.0;
+          if (Math.random() > 0.5) snare[15] = 0.4;
+          for (let i = 0; i < 16; i += 2) {
+            hatClosed[i] = (i % 4 === 0) ? 0.8 : (0.5 + Math.random() * 0.2);
+          }
+          if (Math.random() > 0.3) hatOpen[14] = 0.7;
+
+        } else if (style === 'synthwave') {
+          kick[0] = 1.0;
+          kick[8] = 0.95;
+          if (Math.random() > 0.3) kick[6] = 0.8;
+          if (Math.random() > 0.4) kick[10] = 0.85;
+          if (Math.random() > 0.6) kick[14] = 0.75;
+          snare[4] = 1.0;
+          snare[12] = 1.0;
+          clap[4] = 0.65;
+          clap[12] = 0.65;
+          for (let i = 0; i < 16; i++) {
+            hatClosed[i] = (i % 2 === 0) ? 0.75 : 0.45;
+          }
+          hatOpen[2] = 0.65; hatOpen[6] = 0.65; hatOpen[10] = 0.65; hatOpen[14] = 0.65;
+
+        } else if (style === 'funk') {
+          kick[0] = 1.0; kick[3] = 0.75; kick[8] = 0.9; kick[10] = 0.85;
+          if (Math.random() > 0.35) kick[14] = 0.7;
+          snare[4] = 1.0; snare[12] = 1.0; snare[7] = 0.45;
+          if (Math.random() > 0.4) snare[15] = 0.5;
+          for (let i = 0; i < 16; i++) {
+            if (i % 2 === 0) hatClosed[i] = 0.8;
+            else if (Math.random() > 0.3) hatClosed[i] = 0.45;
+          }
+          hatOpen[6] = 0.8;
+          if (Math.random() > 0.5) hatOpen[14] = 0.75;
+
+        } else if (style === 'trap') {
+          kick[0] = 1.0;
+          kick[Math.random() > 0.5 ? 5 : 6] = 0.85;
+          kick[8] = 0.9;
+          if (Math.random() > 0.4) kick[11] = 0.8;
+          if (Math.random() > 0.5) kick[14] = 0.85;
+          snare[8] = 1.0; clap[8] = 0.95;
+          if (Math.random() > 0.5) snare[14] = 0.5;
+          for (let i = 0; i < 16; i++) {
+            hatClosed[i] = (i % 2 === 0) ? 0.85 : 0.6;
+          }
+          hatClosed[13] = 0.75; hatClosed[14] = 0.9; hatClosed[15] = 0.95;
+          hatOpen[4] = 0.75;
+
+        } else { // 'edm'
+          kick[0] = 1.0; kick[4] = 1.0; kick[8] = 1.0; kick[12] = 1.0;
+          snare[4] = 0.7; snare[12] = 0.7; clap[4] = 0.85; clap[12] = 0.85;
+          hatOpen[2] = 0.85; hatOpen[6] = 0.85; hatOpen[10] = 0.85; hatOpen[14] = 0.85;
+          for (let i = 0; i < 16; i++) {
+            if (i % 4 !== 2) hatClosed[i] = 0.45;
+          }
+        }
+      }
+
+      return { kick, snare, hatClosed, hatOpen, clap, style, bpm, steps, timeSigKey };
+    }
+
+    function startBeatEngine() {
+      if (!currentBeatPattern || currentBeatPattern.timeSigKey !== currentTimeSignature) {
+        currentBeatPattern = generateAIBeat(currentBpm, currentBeatStyle, currentTimeSignature);
+      }
+
+      stopBeatEngine();
+      syncTransportTimeSignature();
+
+      const stepsCount = currentBeatPattern.steps;
+      const steps = Array.from({ length: stepsCount }, (_, i) => i);
+
+      beatSequence = new Tone.Sequence((time, step) => {
+        if (!currentBeatPattern) return;
+        const p = currentBeatPattern;
+        if (p.kick[step] > 0) playKick(time, p.kick[step]);
+        if (p.snare[step] > 0) playSnare(time, p.snare[step]);
+        if (p.clap[step] > 0) playClap(time, p.clap[step]);
+        if (p.hatOpen[step] > 0) playOpenHat(time, p.hatOpen[step]);
+        else if (p.hatClosed[step] > 0) playClosedHat(time, p.hatClosed[step]);
+      }, steps, '16n');
+
+      beatSequence.start(0);
+      if (Tone.Transport.state !== 'started') {
+        Tone.Transport.start();
+      }
+    }
+
+    function stopBeatEngine() {
+      if (beatSequence) {
+        try {
+          beatSequence.stop();
+          beatSequence.dispose();
+        } catch (e) {}
+        beatSequence = null;
+      }
+      if (!isArpActive) {
+        Tone.Transport.stop();
+      }
+    }
+
+    function regenerateAIBeat() {
+      currentBeatPattern = generateAIBeat(currentBpm, currentBeatStyle, currentTimeSignature);
+    }
+
+
+    /* =========================================================================
+       MODULE 3: VISUAL EFFECTS, PARTICLES & CUSTOM ICONS
+       ========================================================================= */
+    const MAX_PARTICLES = 380;
+    const particles = [];
+
+    class FingertipParticle {
+      constructor(x, y, vx, vy, rgb, baseSize) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.r = rgb[0];
+        this.g = rgb[1];
+        this.b = rgb[2];
+        this.size = baseSize;
+        this.alpha = 255;
+        this.decay = random(3.5, 6.5);
+      }
+
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vx *= 0.96;
+        this.vy *= 0.96;
+        this.alpha -= this.decay;
+        this.size *= 0.97;
+      }
+
+      isDead() {
+        return this.alpha <= 0 || this.size < 0.5;
+      }
+    }
+
+    function emitParticlesAt(x, y, speedNorm, rgb, volumeScale = 1.0) {
+      const count = Math.max(1, Math.min(6, Math.floor(speedNorm * 7) + 1));
+      const baseSize = 4 + (volumeScale * 10);
+
+      for (let i = 0; i < count; i++) {
+        if (particles.length >= MAX_PARTICLES) particles.shift();
+        
+        const angle = random(TWO_PI);
+        const speed = random(1, 4 + speedNorm * 6);
+        const vx = cos(angle) * speed;
+        const vy = sin(angle) * speed;
+        
+        particles.push(new FingertipParticle(x, y, vx, vy, rgb, baseSize));
+      }
+    }
+
+    function renderParticles() {
+      noStroke();
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.update();
+        if (p.isDead()) {
+          particles.splice(i, 1);
+          continue;
+        }
+
+        fill(p.r, p.g, p.b, p.alpha);
+        circle(p.x, p.y, p.size);
+
+        if (p.size > 5) {
+          fill(p.r, p.g, p.b, p.alpha * 0.25);
+          circle(p.x, p.y, p.size * 2);
+        }
+      }
+    }
+
+    function renderBackgroundGlow(rootNote, w, h) {
+      const rgb = ROOT_GLOW_COLORS[rootNote] || [0, 240, 255];
+      const ctx = drawingContext;
+      const grad = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.45);
+      grad.addColorStop(0, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.12)`);
+      grad.addColorStop(1, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0)`);
+      
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    function renderHandSkeleton(hand, w, h, videoW, videoH, strokeRgb) {
+      if (!hand || !hand.keypoints) return;
+      
+      stroke(strokeRgb[0], strokeRgb[1], strokeRgb[2], 90);
+      strokeWeight(2);
+      noFill();
+
+      const connections = [
+        [0,1],[1,2],[2,3],[3,4],        // Thumb
+        [0,5],[5,6],[6,7],[7,8],        // Index
+        [0,9],[9,10],[10,11],[11,12],   // Middle
+        [0,13],[13,14],[14,15],[15,16], // Ring
+        [0,17],[17,18],[18,19],[19,20], // Pinky
+        [5,9],[9,13],[13,17]            // Palm
+      ];
+
+      for (const [a, b] of connections) {
+        const kpA = hand.keypoints[a];
+        const kpB = hand.keypoints[b];
+        if (kpA && kpB) {
+          line(
+            kpA.x / videoW * w, kpA.y / videoH * h,
+            kpB.x / videoW * w, kpB.y / videoH * h
+          );
+        }
+      }
+
+      noStroke();
+      fill(strokeRgb[0], strokeRgb[1], strokeRgb[2], 180);
+      for (const kp of hand.keypoints) {
+        circle(kp.x / videoW * w, kp.y / videoH * h, 5);
+      }
+    }
+
+    /**
+     * Draws a crisp neon 'X' icon for Right Hand Mute state
+     */
+    function drawMuteXIcon(cx, cy, size, pulse) {
+      push();
+      noFill();
+      stroke(255, 60, 80, 190);
+      strokeWeight(2.5);
+      circle(cx, cy, 56 + pulse);
+
+      fill(255, 60, 80, 40);
+      noStroke();
+      circle(cx, cy, 42 + pulse * 0.5);
+
+      // Bold neon X shape
+      stroke(255, 95, 110, 245);
+      strokeWeight(4);
+      strokeCap(ROUND);
+      const r = size;
+      line(cx - r, cy - r, cx + r, cy + r);
+      line(cx + r, cy - r, cx - r, cy + r);
+      pop();
+    }
+
+    /**
+     * Draws a crisp neon Padlock icon for Left Hand FX Lock state
+     */
+    function drawLockIcon(cx, cy, scaleFactor = 1.0) {
+      push();
+      translate(cx, cy);
+      scale(scaleFactor);
+
+      // Outer glowing ring
+      noFill();
+      stroke(255, 215, 0, 180);
+      strokeWeight(2);
+      circle(0, 0, 56);
+      fill(255, 215, 0, 35);
+      noStroke();
+      circle(0, 0, 44);
+
+      // Padlock Shackle (arch)
+      noFill();
+      stroke(255, 230, 80, 250);
+      strokeWeight(3.2);
+      arc(0, -4, 16, 16, PI, TWO_PI);
+      line(-8, -4, -8, 1);
+      line(8, -4, 8, 1);
+
+      // Padlock Body
+      fill(255, 215, 0, 245);
+      noStroke();
+      rectMode(CENTER);
+      rect(0, 7, 22, 16, 4);
+
+      // Keyhole
+      fill(15, 15, 26);
+      circle(0, 5.5, 4);
+      rect(0, 9.5, 2.2, 4.5, 1);
+      pop();
+    }
+
+    // ===== TUTORIAL CONTROLLER =====
+    const TUTORIAL_DATA = [
+      {
+        badge: "STEP 1/4: ROOT NOTE",
+        th: "🖐️ ยกมือขวา แล้วขยับซ้าย ↔ ขวา เพื่อเปลี่ยนโน้ตในคีย์ (กำมือ = ✕ Mute)",
+        en: "Move RIGHT hand LEFT ↔ RIGHT to select Root Note (Clench fist = ✕ Mute)",
+        target: "Move across zones"
+      },
+      {
+        badge: "STEP 2/4: CHORD TENSION",
+        th: "🖐️ ยกมือขวาขึ้น ↕ ลง (ล่าง = Triad, กลาง = 7th, บน = Extended 9th/13th)",
+        en: "Move RIGHT hand UP ↕ DOWN to adjust Chord Complexity/Tension",
+        target: "Move vertically"
+      },
+      {
+        badge: "STEP 3/4: AIR FX & LOCK",
+        th: "✋ ยกมือซ้ายปรับ Filter/Vibrato และกำมือซ้ายเพื่อ 🔒 ล็อกค่า Effect ค้างไว้",
+        en: "Raise LEFT hand for Filter/Vibrato; clench LEFT fist to 🔒 LOCK FX values",
+        target: "Move left hand"
+      },
+      {
+        badge: "STEP 4/4: DUAL HANDS & REVERB",
+        th: "✨ เล่นทั้ง 2 มือพร้อมกัน! ดึงมือห่างกันเพื่อขยาย Stereo & Reverb",
+        en: "Play with BOTH hands! Spread hands apart to swell Stereo & Reverb",
+        target: "Two hands"
+      }
+    ];
+
+    let isTutorialOpen = false;
+    let tutorialStep = 0;
+    let stepVisitedZones = new Set();
+    let tutorialStepTimer = 0;
+
+    function startTutorial() {
+      isTutorialOpen = true;
+      tutorialStep = 0;
+      stepVisitedZones.clear();
+      updateTutorialUI();
+      document.getElementById('tutorial-modal').style.display = 'flex';
+    }
+
+    function closeTutorial() {
+      isTutorialOpen = false;
+      document.getElementById('tutorial-modal').style.display = 'none';
+      try { localStorage.setItem('hand_inst_tut_seen', 'yes'); } catch(e){}
+    }
+
+    function nextTutorialStep() {
+      tutorialStep++;
+      stepVisitedZones.clear();
+      tutorialStepTimer = millis();
+      if (tutorialStep >= TUTORIAL_DATA.length) {
+        closeTutorial();
+      } else {
+        updateTutorialUI();
+      }
+    }
+
+    function updateTutorialUI() {
+      const data = TUTORIAL_DATA[tutorialStep];
+      if (!data) return;
+      document.getElementById('tut-step-badge').textContent = data.badge;
+      document.getElementById('tut-msg-th').textContent = data.th;
+      document.getElementById('tut-msg-en').textContent = data.en;
+    }
+
+    function renderTutorialGuides(w, h) {
+      if (!isTutorialOpen) return;
+
+      push();
+      if (tutorialStep === 0) {
+        const pulse = sin(frameCount * 0.08) * 8;
+        const zones = 4;
+        for (let i = 0; i < zones; i++) {
+          const x = (w / zones) * (i + 0.5);
+          const y = h * 0.6;
+          noFill();
+          stroke(0, 240, 255, 120);
+          strokeWeight(2);
+          circle(x, y, 70 + pulse);
+          fill(0, 240, 255, 180);
+          noStroke();
+          textAlign(CENTER, CENTER);
+          textSize(14);
+          text(`Note ${i + 1}`, x, y);
+        }
+      } else if (tutorialStep === 1) {
+        const tiers = [
+          { label: 'Extended / Altered (ชั้นบนสุด)', y: h * 0.25, col: [255, 20, 150] },
+          { label: '7th / 9th Chords (ชั้นกลาง)', y: h * 0.50, col: [255, 140, 0] },
+          { label: 'Major / Minor Triad (ชั้นล่าง)', y: h * 0.75, col: [0, 240, 255] }
+        ];
+        tiers.forEach(t => {
+          stroke(t.col[0], t.col[1], t.col[2], 100);
+          strokeWeight(1.5);
+          line(w * 0.3, t.y, w * 0.95, t.y);
+          noStroke();
+          fill(t.col[0], t.col[1], t.col[2], 220);
+          textAlign(LEFT, BOTTOM);
+          textSize(13);
+          text(t.label, w * 0.32, t.y - 6);
+        });
+      } else if (tutorialStep === 2) {
+        noFill();
+        stroke(255, 0, 255, 150);
+        strokeWeight(2);
+        rect(30, h * 0.15, 60, h * 0.7, 8);
+        fill(255, 0, 255, 180);
+        noStroke();
+        textAlign(CENTER, CENTER);
+        textSize(12);
+        text("Filter\nCutoff", 60, h * 0.5);
+      }
+      pop();
+    }
+
+
+    /* =========================================================================
+       MODULE 4: MAIN APP ORCHESTRATION & HAND TRACKING
+       ========================================================================= */
+    let currentVideoW = 640;
+    let currentVideoH = 480;
+
+    function getVidDimensions() {
+      if (videoCapture && videoCapture.elt && videoCapture.elt.videoWidth && videoCapture.elt.videoHeight) {
+        currentVideoW = videoCapture.elt.videoWidth;
+        currentVideoH = videoCapture.elt.videoHeight;
+      }
+      return { w: currentVideoW, h: currentVideoH };
+    }
+
+    function fitCanvasToFixedRatio() {
+      const container = document.getElementById('canvas-container');
+      if (!container) return;
+      const cW = container.clientWidth;
+      const cH = container.clientHeight;
+      if (cW <= 0 || cH <= 0) return;
+
+      const { w: vW, h: vH } = getVidDimensions();
+      const vidRatio = vW / vH;
+      const containerRatio = cW / cH;
+
+      let targetW, targetH;
+      if (containerRatio > vidRatio) {
+        targetH = cH;
+        targetW = cH * vidRatio;
+      } else {
+        targetW = cW;
+        targetH = cW / vidRatio;
+      }
+
+      targetW = Math.max(10, Math.floor(targetW));
+      targetH = Math.max(10, Math.floor(targetH));
+      resizeCanvas(targetW, targetH);
+    }
+
+    let videoCapture = null;
+    let handPoseDetector = null;
+    let detectedHandsList = [];
+    let isSystemStarted = false;
+
+    // Musical state
+    let currentKey = 'C';
+    let currentScale = 'Major';
+    let currentSynth = 'pad';
+    let currentBpm = 120;
+    let currentTimeSignature = '4/4';
+    let isArpActive = false;
+    let currentArpMode = 'up';
+
+    // Smoothed coordinates
+    let rightXSmooth = 0.5, rightYSmooth = 0.5, rightZSmooth = 0.5;
+    let leftXSmooth = 0.5, leftYSmooth = 0.5;
+    let fingerSpreadSmooth = 0;
+    let handsDistanceSmooth = 0;
+
+    // Locked FX values & anchor position when Left Hand clenches into a fist
+    let lockedFilterVal = 0.5;
+    let lockedVibratoVal = 0.0;
+    let lockedStereoVal = 0.0;
+    let lockedReverbVal = 0.0;
+    let lockedFxScreenPos = null; // { x, y } normalized [0..1]
+
+    // Finger tracking history
+    const prevFingertipPositions = {};
+
+    // Current Chord State
+    let activeDegree = -1;
+    let activeTension = -1;
+    let activeOctave = 0;
+    let currentChordMidiList = [];
+    let currentChordNoteNames = [];
+    let currentChordSymbol = "—";
+    let currentChordColor = [0, 240, 255];
+    let currentRootNote = "C";
+    let lastChordUpdateTime = 0;
+
+    // Hand detection presence & Fist states
+    let hasRightHand = false;
+    let hasLeftHand = false;
+    let rightHandObj = null;
+    let leftHandObj = null;
+    let rightFistConfidence = 0;
+    let isRightHandFist = false;
+    let leftFistConfidence = 0;
+    let isLeftHandFist = false;
+    let wasLeftHandFist = false;
+    let wasSoundPlaying = false;
+    let silentStartTime = 0;
+
+    // UI Population
+    function setupDropdowns() {
+      const keySelect = document.getElementById('key-select');
+      NOTE_NAMES.forEach(n => {
+        const opt = document.createElement('option');
+        opt.value = n;
+        opt.textContent = n;
+        if (n === 'C') opt.selected = true;
+        keySelect.appendChild(opt);
+      });
+
+      const scaleSelect = document.getElementById('scale-select');
+      for (const [category, scales] of Object.entries(SCALE_CATEGORIES)) {
+        const group = document.createElement('optgroup');
+        group.label = category;
+        scales.forEach(s => {
+          const opt = document.createElement('option');
+          opt.value = s;
+          opt.textContent = s;
+          if (s === 'Major') opt.selected = true;
+          group.appendChild(opt);
+        });
+        scaleSelect.appendChild(group);
+      }
+    }
+
+    function setupEventListeners() {
+      document.getElementById('key-select').addEventListener('change', (e) => {
+        currentKey = e.target.value;
+        forceChordRecompute();
+      });
+
+      document.getElementById('scale-select').addEventListener('change', (e) => {
+        currentScale = e.target.value;
+        forceChordRecompute();
+      });
+
+      document.getElementById('synth-select').addEventListener('change', (e) => {
+        currentSynth = e.target.value;
+        changeSynthType(currentSynth);
+      });
+
+      const bpmInput = document.getElementById('bpm-slider');
+      bpmInput.addEventListener('input', (e) => {
+        currentBpm = parseInt(e.target.value, 10);
+        document.getElementById('bpm-val').textContent = currentBpm;
+        if (typeof Tone !== 'undefined' && Tone.Transport) {
+          Tone.Transport.bpm.value = currentBpm;
+        }
+      });
+
+      // Time Signature Selector: shared by BOTH Arpeggiator and Beat Engine
+      const timeSigSelect = document.getElementById('time-sig-select');
+      timeSigSelect.addEventListener('change', (e) => {
+        currentTimeSignature = e.target.value;
+        syncTransportTimeSignature();
+
+        // Update Arpeggiator if running
+        if (isArpActive && currentChordNoteNames.length > 0) {
+          if (currentArpMode === 'smart') {
+            generateMagentaSmartPattern(currentChordNoteNames, currentTimeSignature).then(notes => {
+              if (arpSequence) arpSequence.events = notes;
+            });
+          } else {
+            startArpeggiator(currentChordNoteNames, currentArpMode, currentBpm);
+          }
+        }
+
+        // Update Beat Engine if running (or regenerate pattern to match new time signature)
+        regenerateAIBeat();
+        if (isBeatActive) {
+          startBeatEngine();
+        }
+      });
+
+      const arpBtn = document.getElementById('arp-btn');
+      const arpSelect = document.getElementById('arp-mode-select');
+      arpBtn.addEventListener('click', () => {
+        isArpActive = !isArpActive;
+        if (isArpActive) {
+          arpBtn.textContent = 'Arp ON';
+          arpBtn.classList.add('active');
+          arpSelect.disabled = false;
+          if (currentChordNoteNames.length > 0) {
+            startArpeggiator(currentChordNoteNames, currentArpMode, currentBpm);
+          }
+        } else {
+          arpBtn.textContent = 'Arp OFF';
+          arpBtn.classList.remove('active');
+          arpSelect.disabled = true;
+          stopArpeggiator();
+          if (currentChordNoteNames.length > 0) {
+            updateChordVoices(currentChordNoteNames);
+          }
+        }
+      });
+
+      arpSelect.addEventListener('change', (e) => {
+        currentArpMode = e.target.value;
+        if (isArpActive && currentChordNoteNames.length > 0) {
+          if (currentArpMode === 'smart') {
+            generateMagentaSmartPattern(currentChordNoteNames, currentTimeSignature).then(smartNotes => {
+              if (arpSequence) arpSequence.events = smartNotes;
+            });
+          } else {
+            updateArpeggiatorNotes(currentChordNoteNames, currentArpMode);
+          }
+        }
+      });
+
+      // AI Beat Engine listeners
+      const beatToggleBtn = document.getElementById('beat-toggle-btn');
+      const beatGenBtn = document.getElementById('beat-gen-btn');
+      const beatStyleSelect = document.getElementById('beat-style-select');
+
+      beatToggleBtn.addEventListener('click', () => {
+        isBeatActive = !isBeatActive;
+        if (isBeatActive) {
+          beatToggleBtn.textContent = '🥁 Beat ON';
+          beatToggleBtn.classList.add('active');
+          startBeatEngine();
+        } else {
+          beatToggleBtn.textContent = '🥁 Beat OFF';
+          beatToggleBtn.classList.remove('active');
+          stopBeatEngine();
+        }
+      });
+
+      beatGenBtn.addEventListener('click', () => {
+        regenerateAIBeat();
+        if (isBeatActive) {
+          startBeatEngine();
+        }
+        beatGenBtn.textContent = '✨ Generated!';
+        setTimeout(() => { beatGenBtn.textContent = '🎲 AI Beat'; }, 900);
+      });
+
+      beatStyleSelect.addEventListener('change', (e) => {
+        currentBeatStyle = e.target.value;
+        regenerateAIBeat();
+        if (isBeatActive) {
+          startBeatEngine();
+        }
+      });
+
+      // Swap Hands listener
+      const swapHandsBtn = document.getElementById('swap-hands-btn');
+      swapHandsBtn.addEventListener('click', () => {
+        isHandsSwapped = !isHandsSwapped;
+        swapHandsBtn.classList.toggle('swapped', isHandsSwapped);
+        swapHandsBtn.textContent = isHandsSwapped ? '🔄 สลับแล้ว (L=คอร์ด)' : '🔄 สลับมือ';
+      });
+
+      document.getElementById('tutorial-btn').addEventListener('click', () => {
+        startTutorial();
+      });
+    }
+
+    function forceChordRecompute() {
+      activeDegree = -1;
+      activeTension = -1;
+    }
+
+    // ===== p5.js LIFECYCLE =====
+    function setup() {
+      const cvs = createCanvas(100, 100);
+      cvs.parent('canvas-container');
+      pixelDensity(1);
+      noLoop();
+    }
+
+    function draw() {
+      if (!isSystemStarted) {
+        background(7, 7, 12);
+        return;
+      }
+
+      // 1. Draw Mirrored Webcam Video
+      if (videoCapture && videoCapture.loadedmetadata) {
+        push();
+        translate(width, 0);
+        scale(-1, 1);
+        image(videoCapture, 0, 0, width, height);
+        pop();
+
+        fill(7, 7, 12, 160);
+        noStroke();
+        rect(0, 0, width, height);
+      } else {
+        background(7, 7, 12);
+      }
+
+      // 2. Classify and process hands
+      classifyHands();
+
+      // 3. Map hand positions to music & audio FX
+      mapHandsToAudio();
+
+      // 4. Subtle background glow based on current root note
+      renderBackgroundGlow(currentRootNote, width, height);
+
+      // 5. Draw hand skeletons, locked anchor markers & emit fingertip particles
+      processHandVisuals();
+
+      // 6. Render glowing particles
+      renderParticles();
+
+      // Visual Beat Pulse on canvas borders
+      if (beatFlashIntensity > 0.02) {
+        push();
+        noFill();
+        stroke(0, 255, 102, beatFlashIntensity * 220);
+        strokeWeight(5);
+        rect(0, 0, width, height, 8);
+        pop();
+        beatFlashIntensity *= 0.88;
+      }
+
+      // 7. Render tutorial overlays if active
+      if (isTutorialOpen) {
+        renderTutorialGuides(width, height);
+      }
+    }
+
+    function windowResized() {
+      if (!isSystemStarted) return;
+      fitCanvasToFixedRatio();
+    }
+
+    // ===== HAND CLASSIFICATION & PROCESSING =====
+    let isHandsSwapped = false;
+
+    // Temporal tracking state to prevent sudden left/right flipping between frames
+    let lastKnownRightCenter = null;
+    let lastKnownLeftCenter = null;
+
+    /**
+     * Accurately determines user's true physical hand (Right vs Left).
+     * Fixes MediaPipe / ml5.js mirrored camera inverted handedness bug by combining:
+     * 1) Full 3D Anatomical Palm Vector Cross-Product (Wrist -> Middle MCP x Index MCP -> Pinky MCP)
+     * 2) MediaPipe handedness with proper flipped:true normalization
+     * 3) Temporal tracking continuity (prevents sudden label flip during fast motion or rotation)
+     */
+    function getPhysicalRightScore(hand, screenWidth) {
+      if (!hand || !hand.keypoints || hand.keypoints.length < 21) {
+        return 0;
+      }
+
+      const kp = hand.keypoints;
+      const kp3D = hand.keypoints3D; // Available in ml5 v1 MediaPipe handPose
+      const wrist = kp[0];
+      const indexMcp = kp[5];
+      const middleMcp = kp[9];
+      const pinkyMcp = kp[17];
+
+      // 1. MediaPipe Handedness (in ml5 v1 with flipped:true, MediaPipe outputs user-perspective or mirrored depending on backend)
+      // Give moderate weight, relying more heavily on 3D anatomy & temporal continuity
+      const mpRaw = hand.handedness;
+      let mpScore = 0;
+      if (mpRaw === 'Right') mpScore = 0.6;
+      else if (mpRaw === 'Left') mpScore = -0.6;
+
+      // 2. 3D Anatomical Cross Product (Normal vector of the palm plane)
+      // Using 3D coordinates (or 2D + Z fallback) solves hand rotation & palm-facing vs back-facing ambiguity
+      let anatScore = 0;
+      const pts = (kp3D && kp3D.length >= 21) ? kp3D : kp;
+      const w3 = pts[0], i3 = pts[5], m3 = pts[9], p3 = pts[17];
+
+      // Vector A: Wrist -> Middle MCP (along palm length)
+      const ax = m3.x - w3.x;
+      const ay = m3.y - w3.y;
+      const az = (m3.z || 0) - (w3.z || 0);
+
+      // Vector B: Index MCP -> Pinky MCP (across knuckles)
+      const bx = p3.x - i3.x;
+      const by = p3.y - i3.y;
+      const bz = (p3.z || 0) - (i3.z || 0);
+
+      // Cross product N = A x B (gives palm normal direction)
+      const nx = ay * bz - az * by;
+      const ny = az * bx - ax * bz;
+      const nz = ax * by - ay * bx;
+
+      // Also check thumb side relative to palm normal in mirrored screen space
+      const thumbMcp = pts[2];
+      const tx = thumbMcp.x - w3.x;
+      const ty = thumbMcp.y - w3.y;
+      const cross2D = (middleMcp.x - wrist.x) * (pinkyMcp.y - indexMcp.y) -
+                      (middleMcp.y - wrist.y) * (pinkyMcp.x - indexMcp.x);
+      const thumbCross2D = (middleMcp.x - wrist.x) * (thumbMcp.y - wrist.y) -
+                           (middleMcp.y - wrist.y) * (thumbMcp.x - wrist.x);
+
+      // When palm faces camera (nz < 0 in mirrored space), right hand thumb is on the left (-x), so cross2D * thumbCross2D < 0
+      // Combining Z-normal sign with 2D knuckle-thumb orientation is invariant to hand rotation!
+      if (kp3D && kp3D.length >= 21) {
+        // In MediaPipe 3D world coordinates, palm normal Z sign flips between left & right hand
+        anatScore = (nz > 0) ? 1.6 : -1.6;
+      } else {
+        anatScore = (cross2D * thumbCross2D < 0) ? 1.3 : -1.3;
+      }
+
+      // 3. Screen spatial position prior (Right hand is naturally on the right side of mirrored screen)
+      const center = computeHandCenter(hand);
+      const normX = center.x / Math.max(1, screenWidth);
+      const spatialScore = (normX - 0.5) * 2.2; // ranges roughly -1.1 (far left) to +1.1 (far right)
+
+      // 4. Temporal Continuity Bonus (Sticky tracking across frames so hands don't swap mid-air)
+      let temporalScore = 0;
+      const maxTrackDist = screenWidth * 0.25;
+      if (lastKnownRightCenter) {
+        const dRight = Math.hypot(center.x - lastKnownRightCenter.x, center.y - lastKnownRightCenter.y);
+        if (dRight < maxTrackDist) {
+          temporalScore += (1 - dRight / maxTrackDist) * 1.8;
+        }
+      }
+      if (lastKnownLeftCenter) {
+        const dLeft = Math.hypot(center.x - lastKnownLeftCenter.x, center.y - lastKnownLeftCenter.y);
+        if (dLeft < maxTrackDist) {
+          temporalScore -= (1 - dLeft / maxTrackDist) * 1.8;
+        }
+      }
+
+      return anatScore + spatialScore + temporalScore + mpScore;
+    }
+
+    function classifyHands() {
+      rightHandObj = null;
+      leftHandObj = null;
+      hasRightHand = false;
+      hasLeftHand = false;
+
+      if (!detectedHandsList || detectedHandsList.length === 0) {
+        lastKnownRightCenter = null;
+        lastKnownLeftCenter = null;
+        updateHandIndicators(false, false);
+        return;
+      }
+
+      const { w: vW } = getVidDimensions();
+      let naturalRightHand = null;
+      let naturalLeftHand = null;
+
+      if (detectedHandsList.length >= 2) {
+        // Two hands visible: compare relative right-hand scores so each hand gets a unique assignment
+        const h1 = detectedHandsList[0];
+        const h2 = detectedHandsList[1];
+        const score1 = getPhysicalRightScore(h1, vW);
+        const score2 = getPhysicalRightScore(h2, vW);
+
+        if (score1 >= score2) {
+          naturalRightHand = h1;
+          naturalLeftHand = h2;
+        } else {
+          naturalRightHand = h2;
+          naturalLeftHand = h1;
+        }
+
+      } else if (detectedHandsList.length === 1) {
+        // Single hand visible: classify using anatomical + spatial + temporal score
+        const singleHand = detectedHandsList[0];
+        const score = getPhysicalRightScore(singleHand, vW);
+
+        if (score >= 0) {
+          naturalRightHand = singleHand;
+        } else {
+          naturalLeftHand = singleHand;
+        }
+      }
+
+      // Update temporal tracking anchors for rock-solid frame-to-frame stability
+      if (naturalRightHand) {
+        lastKnownRightCenter = computeHandCenter(naturalRightHand);
+      } else {
+        lastKnownRightCenter = null;
+      }
+
+      if (naturalLeftHand) {
+        lastKnownLeftCenter = computeHandCenter(naturalLeftHand);
+      } else {
+        lastKnownLeftCenter = null;
+      }
+
+      // Apply user's "Swap Hands" preference
+      if (!isHandsSwapped) {
+        rightHandObj = naturalRightHand;
+        leftHandObj = naturalLeftHand;
+      } else {
+        rightHandObj = naturalLeftHand;
+        leftHandObj = naturalRightHand;
+      }
+
+      hasRightHand = Boolean(rightHandObj);
+      hasLeftHand = Boolean(leftHandObj);
+
+      updateHandIndicators(hasRightHand, hasLeftHand);
+    }
+
+    function updateHandIndicators(rActive, lActive) {
+      const hudR = document.getElementById('hud-right');
+      const hudL = document.getElementById('hud-left');
+      const chordHandLabel = isHandsSwapped ? '✋ มือซ้าย (คอร์ด)' : '🖐️ มือขวา (คอร์ด)';
+      const fxHandLabel = isHandsSwapped ? '🖐️ มือขวา (AIR FX)' : '✋ มือซ้าย (AIR FX)';
+
+      if (hudR) {
+        hudR.classList.toggle('active', rActive && !isRightHandFist);
+        const span = hudR.querySelector('span');
+        if (span) {
+          if (!rActive) span.textContent = `${chordHandLabel}: นอกจอ`;
+          else if (isRightHandFist) span.textContent = `✕ กำมือ (Mute)`;
+          else span.textContent = `${chordHandLabel}: เล่นคอร์ด`;
+        }
+      }
+      if (hudL) {
+        hudL.classList.toggle('active', lActive && !isLeftHandFist);
+        hudL.classList.toggle('locked', isLeftHandFist);
+        const spanL = hudL.querySelector('span');
+        if (spanL) {
+          if (isLeftHandFist) spanL.textContent = `🔒 กำมือ (FX Locked)`;
+          else if (lActive) spanL.textContent = `${fxHandLabel}: พร้อมปรับ`;
+          else spanL.textContent = `${fxHandLabel}: นอกจอ`;
+        }
+      }
+
+      // Toggle lock icon badges on bottom FX meters
+      document.querySelectorAll('.fx-lock-badge').forEach(el => {
+        el.textContent = isLeftHandFist ? '🔒' : '';
+      });
+    }
+
+    function computeHandCenter(hand) {
+      let sumX = 0, sumY = 0;
+      for (const kp of hand.keypoints) {
+        sumX += kp.x; sumY += kp.y;
+      }
+      return { x: sumX / hand.keypoints.length, y: sumY / hand.keypoints.length };
+    }
+
+    function computePalmSpan(hand) {
+      const w = hand.keypoints[0];
+      const m = hand.keypoints[9];
+      const dist = Math.sqrt((w.x - m.x) ** 2 + (w.y - m.y) ** 2);
+      return Math.min(1, Math.max(0, (dist - 45) / 135));
+    }
+
+    function computeFingerSpread(hand) {
+      const tips = [4, 8, 12, 16, 20];
+      let sumDist = 0;
+      for (let i = 0; i < tips.length - 1; i++) {
+        const p1 = hand.keypoints[tips[i]];
+        const p2 = hand.keypoints[tips[i + 1]];
+        sumDist += Math.sqrt((p1.x - p2.x) ** 2 + (p1.y - p2.y) ** 2);
+      }
+      return Math.min(1, Math.max(0, (sumDist / 4 - 35) / 110));
+    }
+
+    function checkHandFist(hand) {
+      if (!hand || !hand.keypoints || hand.keypoints.length < 21) return false;
+      const kp = hand.keypoints;
+      const wrist = kp[0];
+
+      const palmScale = Math.hypot(wrist.x - kp[9].x, wrist.y - kp[9].y);
+      if (palmScale < 8) return false;
+
+      const fingerTips = [8, 12, 16, 20];
+      const fingerMcps = [5, 9, 13, 17];
+
+      let curledFingers = 0;
+      for (let i = 0; i < 4; i++) {
+        const tip = kp[fingerTips[i]];
+        const mcp = kp[fingerMcps[i]];
+
+        const distTipToWrist = Math.hypot(tip.x - wrist.x, tip.y - wrist.y);
+        const distMcpToWrist = Math.hypot(mcp.x - wrist.x, mcp.y - wrist.y);
+        const distTipToMcp = Math.hypot(tip.x - mcp.x, tip.y - mcp.y);
+
+        if (distTipToWrist < distMcpToWrist * 1.15 || distTipToMcp < palmScale * 0.58) {
+          curledFingers++;
+        }
+      }
+
+      const thumbTip = kp[4];
+      const distThumbToPalm = Math.hypot(thumbTip.x - kp[9].x, thumbTip.y - kp[9].y);
+      const isThumbCurled = distThumbToPalm < palmScale * 0.72;
+
+      return curledFingers >= 3 || (curledFingers >= 2 && isThumbCurled);
+    }
+
+    // ===== AUDIO MAPPING =====
+    const LERP_FACTOR = 0.14;
+
+    function mapHandsToAudio() {
+      const scaleIntervals = SCALES[currentScale] || SCALES['Major'];
+      const scaleLength = scaleIntervals.length;
+      const baseKeyMidi = NOTE_NAMES.indexOf(currentKey) + 48;
+      const { w: vW, h: vH } = getVidDimensions();
+
+      // Right hand presence & fist state
+      const isRightPresent = hasRightHand && rightHandObj;
+      const rawRightFist = isRightPresent && checkHandFist(rightHandObj);
+      rightFistConfidence += ((rawRightFist ? 1 : 0) - rightFistConfidence) * 0.28;
+      isRightHandFist = rightFistConfidence > 0.45;
+
+      // Left hand presence & fist state (FX Lock)
+      const isLeftPresent = hasLeftHand && leftHandObj;
+      const rawLeftFist = isLeftPresent && checkHandFist(leftHandObj);
+      leftFistConfidence += ((rawLeftFist ? 1 : 0) - leftFistConfidence) * 0.28;
+      isLeftHandFist = leftFistConfidence > 0.45;
+
+      const shouldPlaySound = isRightPresent && !isRightHandFist;
+
+      // --- RIGHT HAND: CHORD ENGINE ---
+      if (shouldPlaySound) {
+        if (!wasSoundPlaying) {
+          wasSoundPlaying = true;
+          fadeChordVolume(1.0, 0.2);
+          if (currentChordNoteNames.length > 0 && !isArpActive) {
+            updateChordVoices(currentChordNoteNames, true);
+          }
+        }
+
+        const center = computeHandCenter(rightHandObj);
+        const normX = center.x / vW;
+        const normY = center.y / vH;
+        const palmSize = computePalmSpan(rightHandObj);
+        const spread = computeFingerSpread(rightHandObj);
+
+        rightXSmooth += (normX - rightXSmooth) * LERP_FACTOR;
+        rightYSmooth += (normY - rightYSmooth) * LERP_FACTOR;
+        rightZSmooth += (palmSize - rightZSmooth) * LERP_FACTOR;
+        fingerSpreadSmooth += (spread - fingerSpreadSmooth) * LERP_FACTOR;
+
+        const newDegree = Math.min(scaleLength - 1, Math.max(0, Math.floor(rightXSmooth * scaleLength)));
+        const tensionVal = 1.0 - rightYSmooth;
+        const newTension = Math.min(3, Math.max(0, Math.floor(tensionVal * 3.8)));
+
+        let newOctave = 0;
+        if (rightZSmooth > 0.68) newOctave = -1;
+        else if (rightZSmooth < 0.28) newOctave = 1;
+
+        const now = millis();
+        if ((newDegree !== activeDegree || newTension !== activeTension || newOctave !== activeOctave) &&
+            (now - lastChordUpdateTime > 70)) {
+          
+          activeDegree = newDegree;
+          activeTension = newTension;
+          activeOctave = newOctave;
+          lastChordUpdateTime = now;
+
+          const octaveShift = activeOctave * 12;
+          currentChordMidiList = buildChord(baseKeyMidi + octaveShift, scaleIntervals, activeDegree, activeTension);
+          currentChordMidiList = applyVoicingSpread(currentChordMidiList, fingerSpreadSmooth);
+          currentChordNoteNames = currentChordMidiList.map(midiToNoteName);
+
+          const degreeMidi = baseKeyMidi + scaleIntervals[activeDegree] + octaveShift;
+          currentChordSymbol = getChordName(degreeMidi, currentChordMidiList);
+          currentRootNote = NOTE_NAMES[degreeMidi % 12];
+          
+          const colorType = getChordColorType(currentChordSymbol);
+          currentChordColor = CHORD_TYPE_COLORS[colorType] || [0, 240, 255];
+
+          updateChordUIBadge(currentChordSymbol, currentChordColor);
+
+          if (isArpActive) {
+            if (currentArpMode === 'smart') {
+              generateMagentaSmartPattern(currentChordNoteNames, currentTimeSignature).then(notes => {
+                if (arpSequence) arpSequence.events = notes;
+              });
+            } else {
+              updateArpeggiatorNotes(currentChordNoteNames, currentArpMode);
+            }
+          } else {
+            updateChordVoices(currentChordNoteNames);
+          }
+
+          if (isTutorialOpen) {
+            stepVisitedZones.add(`x_${activeDegree}`);
+            stepVisitedZones.add(`y_${activeTension}`);
+            if (tutorialStep === 0 && stepVisitedZones.size >= 3) nextTutorialStep();
+            if (tutorialStep === 1 && stepVisitedZones.size >= 2) nextTutorialStep();
+          }
+        }
+      } else {
+        if (wasSoundPlaying) {
+          wasSoundPlaying = false;
+          fadeChordVolume(0.0, isRightHandFist ? 0.22 : 0.38);
+          silentStartTime = millis();
+        } else {
+          if (silentStartTime > 0 && (millis() - silentStartTime > 500)) {
+            releaseAllVoices();
+            silentStartTime = 0;
+          }
+        }
+
+        if (!isRightPresent) {
+          updateChordUIBadge("— (นำมือเข้าจอเพื่อเล่น)", [90, 110, 130]);
+        } else if (isRightHandFist) {
+          updateChordUIBadge("✕ Mute", [255, 60, 80]);
+        }
+      }
+
+      // --- LEFT HAND: AUDIO FX ENGINE & FIST LOCK ---
+      if (isLeftHandFist) {
+        // Just clenched left fist: capture current FX values & screen anchor position
+        if (!wasLeftHandFist) {
+          wasLeftHandFist = true;
+          lockedFilterVal = Math.min(1, Math.max(0, 1.0 - leftYSmooth));
+          lockedVibratoVal = Math.min(1, Math.max(0, leftXSmooth * 1.1));
+          lockedStereoVal = handsDistanceSmooth;
+          lockedReverbVal = handsDistanceSmooth * 0.82;
+
+          if (isLeftPresent) {
+            const c = computeHandCenter(leftHandObj);
+            lockedFxScreenPos = { x: c.x / vW, y: c.y / vH };
+          } else {
+            lockedFxScreenPos = { x: leftXSmooth, y: leftYSmooth };
+          }
+        }
+
+        // Hold locked FX parameters steady regardless of hand movement
+        const cutoffHz = 200 + Math.pow(lockedFilterVal, 1.6) * 7600;
+        setFilterCutoff(cutoffHz);
+        setVibratoDepth(lockedVibratoVal * 0.75);
+        setStereoWidth(lockedStereoVal);
+        setReverbWet(lockedReverbVal);
+
+        updateFXMeter('filter', lockedFilterVal);
+        updateFXMeter('vibrato', lockedVibratoVal);
+        updateFXMeter('stereo', lockedStereoVal);
+        updateFXMeter('reverb', lockedReverbVal);
+
+      } else {
+        // Left hand open: release lock and track live coordinates
+        if (wasLeftHandFist) {
+          wasLeftHandFist = false;
+          lockedFxScreenPos = null;
+        }
+
+        if (isLeftPresent) {
+          const center = computeHandCenter(leftHandObj);
+          const normX = center.x / vW;
+          const normY = center.y / vH;
+
+          leftXSmooth += (normX - leftXSmooth) * LERP_FACTOR;
+          leftYSmooth += (normY - leftYSmooth) * LERP_FACTOR;
+
+          const filterVal = Math.min(1, Math.max(0, 1.0 - leftYSmooth));
+          const cutoffHz = 200 + Math.pow(filterVal, 1.6) * 7600;
+          setFilterCutoff(cutoffHz);
+
+          const vibratoVal = Math.min(1, Math.max(0, leftXSmooth * 1.1));
+          setVibratoDepth(vibratoVal * 0.75);
+
+          updateFXMeter('filter', filterVal);
+          updateFXMeter('vibrato', vibratoVal);
+
+          if (isTutorialOpen && tutorialStep === 2) {
+            stepVisitedZones.add('left_moved');
+            if (filterVal > 0.7 || filterVal < 0.3) {
+              setTimeout(nextTutorialStep, 800);
+            }
+          }
+        }
+
+        // Distance between hands -> Stereo & Reverb (only when FX is unlocked)
+        if (hasRightHand && hasLeftHand && rightHandObj && leftHandObj) {
+          const rc = computeHandCenter(rightHandObj);
+          const lc = computeHandCenter(leftHandObj);
+          const dist = Math.sqrt((rc.x - lc.x) ** 2 + (rc.y - lc.y) ** 2) / vW;
+          const normDist = Math.min(1, Math.max(0, (dist - 0.15) / 0.55));
+          
+          handsDistanceSmooth += (normDist - handsDistanceSmooth) * LERP_FACTOR;
+
+          setStereoWidth(handsDistanceSmooth);
+          setReverbWet(handsDistanceSmooth * 0.82);
+
+          updateFXMeter('stereo', handsDistanceSmooth);
+          updateFXMeter('reverb', handsDistanceSmooth * 0.82);
+
+          if (isTutorialOpen && tutorialStep === 3) {
+            if (millis() - tutorialStepTimer > 4000) {
+              closeTutorial();
+            }
+          }
+        }
+      }
+    }
+
+    function updateChordUIBadge(name, rgb) {
+      const badge = document.getElementById('chord-name');
+      const box = document.getElementById('chord-badge');
+      if (badge) {
+        badge.textContent = name;
+        badge.style.color = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+        badge.style.textShadow = `0 0 16px rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.8)`;
+      }
+      if (box) {
+        box.style.borderColor = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.6)`;
+        box.style.boxShadow = `0 0 20px rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, 0.25)`;
+      }
+    }
+
+    function updateFXMeter(type, val) {
+      const pct = Math.round(Math.min(100, Math.max(0, val * 100)));
+      const bar = document.getElementById(`bar-${type}`);
+      const txt = document.getElementById(`val-${type}`);
+      if (bar) bar.style.width = `${pct}%`;
+      if (txt) txt.textContent = `${pct}%`;
+    }
+
+    // ===== VISUALS & PARTICLE EMISSION =====
+    function processHandVisuals() {
+      const hands = [rightHandObj, leftHandObj].filter(Boolean);
+      const { w: vW, h: vH } = getVidDimensions();
+
+      // Render locked FX anchor point on screen if left hand is clenched
+      if (isLeftHandFist && lockedFxScreenPos) {
+        const ax = lockedFxScreenPos.x * width;
+        const ay = lockedFxScreenPos.y * height;
+
+        // If left hand moved away from locked anchor, draw a dashed tether line
+        if (leftHandObj) {
+          const lc = computeHandCenter(leftHandObj);
+          const lx = (lc.x / vW) * width;
+          const ly = (lc.y / vH) * height;
+          push();
+          stroke(255, 215, 0, 110);
+          strokeWeight(1.5);
+          drawingContext.setLineDash([5, 5]);
+          line(ax, ay, lx, ly);
+          drawingContext.setLineDash([]);
+          pop();
+        }
+
+        // Draw padlock icon pinned at the locked position
+        drawLockIcon(ax, ay, 1.0);
+      }
+
+      for (const hand of hands) {
+        const isRight = (hand === rightHandObj);
+        const color = isRight
+          ? (isRightHandFist ? [255, 60, 80] : currentChordColor)
+          : (isLeftHandFist ? [255, 215, 0] : [255, 0, 255]);
+
+        // Draw futuristic hand skeleton (Floating wrist status badge removed!)
+        renderHandSkeleton(hand, width, height, vW, vH, color);
+
+        // Clenched Right Fist -> Draw neon 'X' Mute symbol
+        if (isRight && isRightHandFist) {
+          const center = computeHandCenter(hand);
+          const cx = (center.x / vW) * width;
+          const cy = (center.y / vH) * height;
+          const pulse = sin(frameCount * 0.16) * 6;
+          drawMuteXIcon(cx, cy, 13, pulse);
+          continue;
+        }
+
+        // Clenched Left Fist -> Draw padlock icon on hand as well
+        if (!isRight && isLeftHandFist) {
+          const center = computeHandCenter(hand);
+          const cx = (center.x / vW) * width;
+          const cy = (center.y / vH) * height;
+          drawLockIcon(cx, cy, 0.85);
+          continue;
+        }
+
+        // Fingertip particles for open hand
+        const fingertipIndices = [4, 8, 12, 16, 20];
+        for (const idx of fingertipIndices) {
+          const kp = hand.keypoints[idx];
+          if (!kp) continue;
+
+          const screenX = (kp.x / vW) * width;
+          const screenY = (kp.y / vH) * height;
+          const keyId = `${isRight ? 'R' : 'L'}_${idx}`;
+
+          let speed = 0.2;
+          if (prevFingertipPositions[keyId]) {
+            const dx = screenX - prevFingertipPositions[keyId].x;
+            const dy = screenY - prevFingertipPositions[keyId].y;
+            speed = Math.sqrt(dx * dx + dy * dy) / 45;
+          }
+          prevFingertipPositions[keyId] = { x: screenX, y: screenY };
+
+          emitParticlesAt(screenX, screenY, Math.min(1, speed), color, 0.7);
+
+          noStroke();
+          fill(color[0], color[1], color[2], 220);
+          circle(screenX, screenY, 9);
+          fill(color[0], color[1], color[2], 80);
+          circle(screenX, screenY, 18);
+        }
+      }
+    }
+
+    // ===== INITIALIZATION & START =====
+    async function startApp() {
+      const startScreen = document.getElementById('start-screen');
+      const appDiv = document.getElementById('app');
+      const loading = document.getElementById('loading-overlay');
+      const loadText = document.getElementById('loading-text');
+
+      startScreen.style.display = 'none';
+      appDiv.style.display = 'flex';
+      loading.style.display = 'flex';
+
+      setupDropdowns();
+      setupEventListeners();
+
+      try {
+        loadText.textContent = "กำลังเปิดระบบเสียงดิจิทัล (Tone.js)...";
+        await Tone.start();
+        initAudioEngine(currentSynth);
+        syncTransportTimeSignature();
+
+        fitCanvasToFixedRatio();
+
+        loadText.textContent = "กำลังเชื่อมต่อกล้องเว็บแคม...";
+        videoCapture = createCapture({
+          video: {
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+            frameRate: { ideal: 60, min: 30 }
+          },
+          audio: false
+        }, () => {
+          getVidDimensions();
+          fitCanvasToFixedRatio();
+
+          if (videoCapture.elt) {
+            videoCapture.elt.onloadedmetadata = () => {
+              getVidDimensions();
+              fitCanvasToFixedRatio();
+            };
+          }
+
+          videoCapture.size(currentVideoW, currentVideoH);
+          videoCapture.hide();
+
+          loadText.textContent = "กำลังโหลด AI ตรวจจับมือ (MediaPipe)...";
+          handPoseDetector = ml5.handPose({
+            maxHands: 2,
+            flipped: true
+          }, () => {
+            handPoseDetector.detectStart(videoCapture, (results) => {
+              detectedHandsList = results;
+            });
+
+            loading.style.display = 'none';
+            isSystemStarted = true;
+            fitCanvasToFixedRatio();
+            loop();
+
+            const seen = localStorage.getItem('hand_inst_tut_seen');
+            if (!seen) {
+              setTimeout(startTutorial, 1200);
+            }
+          });
+        });
+
+      } catch (err) {
+        console.error("Initialization error:", err);
+        loadText.innerHTML = `<span style="color:#ff4444">เกิดข้อผิดพลาดในการเปิดกล้องหรือระบบเสียง:<br>${err.message}</span>`;
+      }
+    }
+  </script>
+</body>
+</html>
