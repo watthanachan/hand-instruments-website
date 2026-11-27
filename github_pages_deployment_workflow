@@ -1,0 +1,45 @@
+name: Deploy Hand Instrument to GitHub Pages
+
+on:
+  # Trigger automatically on every push to the 'main' branch
+  push:
+    branches: ["main"]
+  # Allow manual runs from the GitHub Actions tab
+  workflow_dispatch:
+
+# Grant permissions required to deploy to GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Prevent concurrent deployments from colliding
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      # 1. Check out the repository files
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Configure GitHub Pages environment
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      # 3. Package the root directory (containing index.html) as a Pages artifact
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+
+      # 4. Deploy the artifact to GitHub Pages (HTTPS enabled automatically)
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
